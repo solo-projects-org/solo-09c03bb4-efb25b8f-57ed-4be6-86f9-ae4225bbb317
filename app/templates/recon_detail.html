@@ -1,0 +1,227 @@
+{% extends "base.html" %}
+{% block title %}对账单 #{{ recon.id }} · {{ recon.month_early }}→{{ recon.month_late }}{% endblock %}
+
+{% set cat_total = recon.comparable_sum_wh + recon.missing_sum_wh + recon.calendar_sum_wh %}
+
+{% block content %}
+<section class="page-head recon-detail-head">
+  <div>
+    <h1>🧾 对账单 #{{ recon.id }}
+      <span class="recon-months">{{ recon.month_early }} <span class="recon-arrow">→</span> {{ recon.month_late }}</span>
+    </h1>
+    <p class="lede">
+      生成于 {{ recon.created_at }}（北京时间）· 冻结快照：{{ recon.meter_count }} 块表、{{ recon.row_count }} 个逐小时配对行、
+      基于 {{ recon.source_reading_rows }} 条已提交读数。
+      <span class="badge badge-ok">🔒 本单已冻结</span>
+    </p>
+  </div>
+  <div class="recon-actions">
+    <a class="btn btn-primary" href="{{ url_for('recon.csv_download', recon_id=recon.id) }}">⬇ 下载逐小时 CSV（全部 {{ recon.row_count }} 行）</a>
+    <a class="btn btn-ghost" href="{{ url_for('recon.index', early=recon.month_early, late=recon.month_late) }}">🔁 按同一对月份重新生成</a>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('recon.index') }}">← 对账单列表</a>
+  </div>
+</section>
+
+<section class="card">
+  <div class="summary-cards recon-summary">
+    <div class="stat-card">
+      <span class="stat-label">前月实报总量（{{ recon.month_early }}）</span>
+      <span class="stat-value">{{ recon.total_early_wh|wh }} <small>Wh</small></span>
+      <span class="stat-sub">{{ (recon.total_early_wh / 1000)|kwh }} kWh</span>
+    </div>
+    <div class="stat-card">
+      <span class="stat-label">后月实报总量（{{ recon.month_late }}）</span>
+      <span class="stat-value">{{ recon.total_late_wh|wh }} <small>Wh</small></span>
+      <span class="stat-sub">{{ (recon.total_late_wh / 1000)|kwh }} kWh</span>
+    </div>
+    <div class="stat-card {{ 'stat-up' if recon.total_diff_wh > 0 else ('stat-down' if recon.total_diff_wh < 0 else '') }}">
+      <span class="stat-label">两月实报总量之差（后−前）</span>
+      <span class="stat-value">{{ recon.total_diff_wh|swh }} <small>Wh</small></span>
+      <span class="stat-sub">{{ (recon.total_diff_wh / 1000)|kwh }} kWh</span>
+    </div>
+    <div class="stat-card cat-card cat-comparable">
+      <span class="stat-label"><span class="badge badge-comp">可比差额</span> {{ recon.comparable_rows }} 行</span>
+      <span class="stat-value">{{ recon.comparable_sum_wh|swh }} <small>Wh</small></span>
+      <span class="stat-sub">两侧都报的配对小时</span>
+    </div>
+    <div class="stat-card cat-card cat-missing">
+      <span class="stat-label"><span class="badge badge-warn">缺报差额</span> {{ recon.missing_rows }} 行</span>
+      <span class="stat-value stat-warn">{{ recon.missing_sum_wh|swh }} <small>Wh</small></span>
+      <span class="stat-sub">日历可配对但只报一边</span>
+    </div>
+    <div class="stat-card cat-card cat-calendar">
+      <span class="stat-label"><span class="badge badge-recon-cal">日历差额</span> {{ recon.calendar_rows }} 行</span>
+      <span class="stat-value text-cal">{{ recon.calendar_sum_wh|swh }} <small>Wh</small></span>
+      <span class="stat-sub">另一月无对应日历小时</span>
+    </div>
+  </div>
+
+  <div class="balance-panel {{ 'balance-ok' if balance_gap == 0 else 'balance-bad' }}" role="status">
+    <div class="balance-equation">
+      <span class="balance-term"><b>可比</b> {{ recon.comparable_sum_wh|swh }}</span>
+      <span class="balance-op">+</span>
+      <span class="balance-term"><b>缺报</b> {{ recon.missing_sum_wh|swh }}</span>
+      <span class="balance-op">+</span>
+      <span class="balance-term"><b>日历</b> {{ recon.calendar_sum_wh|swh }}</span>
+      <span class="balance-op">=</span>
+      <span class="balance-term balance-result">{{ cat_total|swh }} Wh</span>
+      <span class="balance-op">＝</span>
+      <span class="balance-term">两月实报总量之差 <b>{{ recon.total_diff_wh|swh }}</b> Wh</span>
+    </div>
+    <div class="balance-check">
+      {% if balance_gap == 0 %}
+        <span class="badge badge-ok">✓ 三项加总与总量之差完全平衡（缺口 0 Wh）</span>
+      {% else %}
+        <span class="badge badge-danger">✕ 平衡缺口 {{ balance_gap|swh }} Wh，请检查数据</span>
+      {% endif %}
+    </div>
+  </div>
+  <p class="basis-note">
+    口径：配对键＝（星期几，该星期几在当月是第几次出现，整点小时）；差额一律按 <b>后月读数 − 前月读数</b> 计算，
+    缺报一侧在差额算术中按 0 计但读数留空；实报 <code>0</code> 是有效读数，照常参与“可比”判定；两侧均无读数的小时不列。
+    本页与 CSV 均取自对账单 #{{ recon.id }} 的冻结行，不随当前读数变化。
+  </p>
+</section>
+
+<section class="card">
+  <h2>各表三类差额汇总（{{ meter_summaries|length }} 块表）</h2>
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>表号</th>
+          <th class="num">前月实报 Wh</th>
+          <th class="num">后月实报 Wh</th>
+          <th class="num">总差额(后−前)</th>
+          <th class="num">可比（行 / 差额 Wh）</th>
+          <th class="num">缺报（行 / 差额 Wh）</th>
+          <th class="num">日历（行 / 差额 Wh）</th>
+          <th>逐小时明细</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for m in meter_summaries %}
+        <tr>
+          <td><b>{{ m.meter_id }}</b></td>
+          <td class="num">{{ m.early_total_wh|wh }}<div class="cell-sub">{{ m.early_reported_hours }} 小时有报</div></td>
+          <td class="num">{{ m.late_total_wh|wh }}<div class="cell-sub">{{ m.late_reported_hours }} 小时有报</div></td>
+          <td class="num {{ 'text-up' if m.diff_wh > 0 else ('text-down' if m.diff_wh < 0 else 'muted') }}"><b>{{ m.diff_wh|swh }}</b></td>
+          <td class="num"><span class="badge badge-comp">{{ m.category_counts.comparable }}</span> {{ m.category_sums.comparable|swh }}</td>
+          <td class="num"><span class="badge badge-warn">{{ m.category_counts.missing }}</span> {{ m.category_sums.missing|swh }}</td>
+          <td class="num"><span class="badge badge-recon-cal">{{ m.category_counts.calendar }}</span> <span class="text-cal">{{ m.category_sums.calendar|swh }}</span></td>
+          <td><a class="btn btn-ghost btn-sm" href="{{ url_for('recon.detail', recon_id=recon.id, meter=m.meter_id) }}">查看该表 →</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr class="total-row">
+          <td>合计</td>
+          <td class="num">{{ recon.total_early_wh|wh }}</td>
+          <td class="num">{{ recon.total_late_wh|wh }}</td>
+          <td class="num">{{ recon.total_diff_wh|swh }}</td>
+          <td class="num">{{ recon.comparable_rows }} / {{ recon.comparable_sum_wh|swh }}</td>
+          <td class="num">{{ recon.missing_rows }} / {{ recon.missing_sum_wh|swh }}</td>
+          <td class="num">{{ recon.calendar_rows }} / {{ recon.calendar_sum_wh|swh }}</td>
+          <td></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <div class="result-head">
+    <h2>逐小时配对明细（供抄表员追补）</h2>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('recon.csv_download', recon_id=recon.id) }}">⬇ 下载完整 CSV</a>
+  </div>
+
+  <form method="get" action="{{ url_for('recon.detail', recon_id=recon.id) }}" class="filter-bar">
+    <label class="filter-item">
+      <span class="field-label">表号</span>
+      <select name="meter" onchange="this.form.submit()">
+        <option value="">全部表（{{ meter_options|length }}）</option>
+        {% for mid in meter_options %}
+          <option value="{{ mid }}" {{ 'selected' if mid == meter_filter else '' }}>{{ mid }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="filter-item">
+      <span class="field-label">归类</span>
+      <select name="category" onchange="this.form.submit()">
+        <option value="">全部归类</option>
+        {% for key, label in category_labels.items() %}
+          <option value="{{ key }}" {{ 'selected' if key == category_filter else '' }}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-primary btn-sm" type="submit">筛选</button>
+    {% if meter_filter or category_filter %}
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('recon.detail', recon_id=recon.id) }}">清除筛选</a>
+    {% endif %}
+    <span class="hint filter-count">当前筛选共 <b>{{ total_rows }}</b> 行；CSV 始终导出本单全部 {{ recon.row_count }} 行。</span>
+  </form>
+
+  <div class="table-wrap recon-rows-wrap">
+    <table class="data-table recon-rows-table">
+      <thead>
+        <tr>
+          <th>表号</th>
+          <th>配对规则</th>
+          <th>前月时刻（{{ recon.month_early }}）</th>
+          <th class="num">前月读数 Wh</th>
+          <th>后月时刻（{{ recon.month_late }}）</th>
+          <th class="num">后月读数 Wh</th>
+          <th class="num">差额(后−前)</th>
+          <th>归类</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in rows %}
+        <tr class="row-cat-{{ r.category }}">
+          <td><b>{{ r.meter_id }}</b></td>
+          <td class="nowrap rule-text">{{ r.rule_text }}</td>
+          <td class="nowrap">
+            {% if r.early_time %}{{ r.early_time[5:16] }}{% else %}<span class="muted">—（无对应日历小时）</span>{% endif %}
+          </td>
+          <td class="num">
+            {% if r.early_wh is none %}<span class="missing-cell" title="该配对小时前月无读数">缺报</span>
+            {% else %}<span class="{{ 'zero-read' if r.early_wh == 0 else '' }}">{{ r.early_wh|wh }}</span>{% endif %}
+          </td>
+          <td class="nowrap">
+            {% if r.late_time %}{{ r.late_time[5:16] }}{% else %}<span class="muted">—（无对应日历小时）</span>{% endif %}
+          </td>
+          <td class="num">
+            {% if r.late_wh is none %}<span class="missing-cell" title="该配对小时后月无读数">缺报</span>
+            {% else %}<span class="{{ 'zero-read' if r.late_wh == 0 else '' }}">{{ r.late_wh|wh }}</span>{% endif %}
+          </td>
+          <td class="num {{ 'text-up' if r.diff_wh > 0 else ('text-down' if r.diff_wh < 0 else 'muted') }}"><b>{{ r.diff_wh|swh }}</b></td>
+          <td>
+            {% if r.category == 'comparable' %}<span class="badge badge-comp">可比差额</span>
+            {% elif r.category == 'missing' %}<span class="badge badge-warn">缺报差额</span>
+            {% else %}<span class="badge badge-recon-cal">日历差额</span>{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8"><div class="empty-state"><p>当前筛选没有匹配的配对行。</p></div></td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  {% if pages > 1 %}
+  <nav class="pagination" aria-label="分页">
+    {% if page > 1 %}
+      <a class="btn btn-ghost btn-sm" href="{{ page_url(page - 1) }}">← 上一页</a>
+    {% else %}
+      <span class="btn btn-ghost btn-sm is-disabled">← 上一页</span>
+    {% endif %}
+    <span class="page-info">第 {{ page }} / {{ pages }} 页 · 每页 {{ page_size }} 行</span>
+    {% if page < pages %}
+      <a class="btn btn-ghost btn-sm" href="{{ page_url(page + 1) }}">下一页 →</a>
+    {% else %}
+      <span class="btn btn-ghost btn-sm is-disabled">下一页 →</span>
+    {% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

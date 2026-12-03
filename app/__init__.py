@@ -8,6 +8,7 @@ from flask import Flask
 from .config import STATIC_DIR, TEMPLATE_DIR, default_db_path
 from .db import init_app as init_db_app
 from .pricing import delta_text, kwh_text, money
+from .recon_routes import bp as recon_bp
 from .routes import bp
 
 
@@ -33,6 +34,24 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.jinja_env.filters["money"] = money
     app.jinja_env.filters["kwh"] = kwh_text
     app.jinja_env.filters["delta"] = delta_text
+    app.jinja_env.filters["wh"] = wh_text
+    app.jinja_env.filters["swh"] = signed_wh
 
     app.register_blueprint(bp)
+    app.register_blueprint(recon_bp)
     return app
+
+
+def wh_text(value) -> str:
+    """Integer Wh with thousands separators; None -> em dash."""
+    if value is None:
+        return "—"
+    return f"{int(value):,}"
+
+
+def signed_wh(value) -> str:
+    """Signed integer Wh with thousands separators (e.g. +1,234 / -56)."""
+    if value is None:
+        return "—"
+    number = int(value)
+    return ("+" if number > 0 else "") + f"{number:,}"

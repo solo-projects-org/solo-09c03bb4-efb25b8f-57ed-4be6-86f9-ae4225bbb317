@@ -47,6 +47,50 @@ CREATE TABLE IF NOT EXISTS schemes (
     surcharge     TEXT NOT NULL,
     updated_at    TEXT NOT NULL
 );
+
+-- Frozen two-month reconciliation statements (对账单).  A header row is
+-- written together with all paired hourly rows in one transaction; the
+-- statement never recomputes from the live readings table afterwards.
+CREATE TABLE IF NOT EXISTS reconciliations (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    month_early         TEXT    NOT NULL,   -- earlier natural month 'YYYY-MM'
+    month_late          TEXT    NOT NULL,   -- later natural month 'YYYY-MM'
+    created_at          TEXT    NOT NULL,   -- Beijing wall time
+    status              TEXT    NOT NULL DEFAULT 'ready',
+    row_count           INTEGER NOT NULL DEFAULT 0,
+    meter_count         INTEGER NOT NULL DEFAULT 0,
+    total_early_wh      INTEGER NOT NULL DEFAULT 0,  -- sum of all early readings
+    total_late_wh       INTEGER NOT NULL DEFAULT 0,  -- sum of all late readings
+    total_diff_wh       INTEGER NOT NULL DEFAULT 0,  -- late - early
+    comparable_sum_wh   INTEGER NOT NULL DEFAULT 0,  -- category sum of row diffs
+    missing_sum_wh      INTEGER NOT NULL DEFAULT 0,
+    calendar_sum_wh     INTEGER NOT NULL DEFAULT 0,
+    comparable_rows     INTEGER NOT NULL DEFAULT 0,
+    missing_rows        INTEGER NOT NULL DEFAULT 0,
+    calendar_rows       INTEGER NOT NULL DEFAULT 0,
+    source_reading_rows INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS recon_rows (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    recon_id    INTEGER NOT NULL REFERENCES reconciliations(id) ON DELETE CASCADE,
+    meter_id    TEXT    NOT NULL,
+    weekday     INTEGER NOT NULL,           -- 0=Monday .. 6=Sunday
+    occurrence  INTEGER NOT NULL,           -- nth occurrence of that weekday in month (1..5)
+    hour        INTEGER NOT NULL,           -- hour start 0..23
+    category    TEXT    NOT NULL CHECK (category IN ('comparable', 'missing', 'calendar')),
+    early_time  TEXT,                       -- paired calendar hour in early month (NULL for calendar-only late key)
+    late_time   TEXT,                       -- paired calendar hour in late month  (NULL for calendar-only early key)
+    early_wh    INTEGER,                    -- NULL = not reported; 0 = reported zero
+    late_wh     INTEGER,
+    diff_wh     INTEGER NOT NULL,           -- (late_wh or 0) - (early_wh or 0)
+    sort_order  INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_recon_rows_recon_sort
+    ON recon_rows (recon_id, sort_order);
+CREATE INDEX IF NOT EXISTS idx_recon_rows_recon_meter_cat
+    ON recon_rows (recon_id, meter_id, category);
 """
 
 

@@ -54,6 +54,9 @@ SAMPLE_FILES = {
     "correction_2026-11.csv",
     "supplement_2026-11.csv",
     "invalid_example.csv",
+    # Two-month reconciliation demo (see scripts/generate_recon_demo.py).
+    "sample_readings_2026-12.csv",
+    "extra_meter_m008_2026-11.csv",
 }
 
 

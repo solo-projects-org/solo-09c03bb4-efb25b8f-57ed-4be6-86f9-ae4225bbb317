@@ -16,6 +16,7 @@
     <nav class="nav">
       <a href="{{ url_for('main.index') }}" class="{{ 'active' if request.endpoint == 'main.index' else '' }}">① 导入抄表</a>
       <a href="{{ url_for('main.trial') }}" class="{{ 'active' if request.endpoint in ('main.trial', 'main.trial_calc', 'main.trial_export') else '' }}">② 新旧方案试算</a>
+      <a href="{{ url_for('recon.index') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('recon.') else '' }}">③ 两月对账单</a>
     </nav>
   </div>
 </header>

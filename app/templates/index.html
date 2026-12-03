@@ -33,6 +33,8 @@
 
     <div class="sample-links">
       <a class="btn btn-ghost" href="{{ url_for('main.sample_file', filename='sample_readings_2026-11.csv') }}">⬇ 下载可上传样表（2026-11，7 块表）</a>
+      <a class="btn btn-ghost" href="{{ url_for('main.sample_file', filename='sample_readings_2026-12.csv') }}">⬇ 下载 2026-12 对账单样表（M001–M007、M009）</a>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('main.sample_file', filename='extra_meter_m008_2026-11.csv') }}">M008 仅 11 月（720 行）</a>
       <a class="btn btn-ghost btn-sm" href="{{ url_for('main.sample_file', filename='correction_2026-11.csv') }}">更正样例（3 行）</a>
       <a class="btn btn-ghost btn-sm" href="{{ url_for('main.sample_file', filename='supplement_2026-11.csv') }}">补报样例（24 行）</a>
       <a class="btn btn-ghost btn-sm btn-danger-ghost" href="{{ url_for('main.sample_file', filename='invalid_example.csv') }}">无效样例（验证整批退回）</a>
@@ -98,6 +100,23 @@
     {% endif %}
   </section>
 </div>
+
+<section class="card recon-entry">
+  <div class="recon-entry-text">
+    <h2>📑 两个月对账单（分清：用电变化 / 少抄表 / 日历错位）</h2>
+    <p class="lede" style="margin-bottom:10px">
+      任选前后两个自然月，同一表号按“当月第几次出现的星期几 + 整点”配对
+      （如两月的第二个周一 8 点）：两边都报＝<b>可比差额</b>；日历能配对但只报一边＝<b>缺报差额</b>；
+      另一月没有对应日历小时＝<b>日历差额</b>。差额按 Wh、后月减前月，三项合计恒等于两月实报总量之差。
+      每张对账单生成时冻结读数快照，随后补报/更正不影响已生成的页面与 CSV 下载。
+    </p>
+    <div class="sample-links" style="border-top:none;padding-top:0;margin-top:4px">
+      <a class="btn btn-primary" href="{{ url_for('recon.index') }}">📊 生成 / 查看两月对账单 →</a>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('main.sample_file', filename='sample_readings_2026-12.csv') }}">⬇ 下载 2026-12 样表（M001–M007 + 仅 12 月的 M009）</a>
+      <a class="btn btn-ghost btn-sm" href="{{ url_for('main.sample_file', filename='extra_meter_m008_2026-11.csv') }}">⬇ 下载仅 11 月的 M008 样表（720 行）</a>
+    </div>
+  </div>
+</section>
 
 <section class="card">
   <h2>📜 最近导入记录</h2>

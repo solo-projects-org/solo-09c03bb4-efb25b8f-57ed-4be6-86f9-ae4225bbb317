@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}两月对账单 · 园区能耗核对台{% endblock %}
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>两个月实报电量对账单</h1>
+    <p class="lede">
+      选择较早、较晚两个自然月，按<b>“同一表号 × 当月第几次出现的星期几 × 整点”</b>配对
+      （例：2026-11 的第二个周一 08:00 ＝ 2026-11-09 08:00，配 2026-12 的第二个周一 08:00 ＝ 2026-12-14 08:00），
+      把后月相对前月的 Wh 差额拆成三类，供能耗员判断是用电变化、少抄表还是日历错位。
+    </p>
+  </div>
+</section>
+
+<section class="card">
+  <h2>① 选择前后两个自然月并生成对账单</h2>
+  <form method="post" action="{{ url_for('recon.generate') }}" class="recon-form">
+    <label class="field recon-month-field">
+      <span class="field-label">前月（较早自然月）</span>
+      <input type="month" name="month_early" value="{{ form_early }}" required>
+    </label>
+    <div class="recon-arrow" aria-hidden="true">→</div>
+    <label class="field recon-month-field">
+      <span class="field-label">后月（较晚自然月）</span>
+      <input type="month" name="month_late" value="{{ form_late }}" required>
+    </label>
+    <button class="btn btn-primary btn-lg" type="submit">🧾 生成对账单</button>
+  </form>
+  <div class="rule-legend">
+    <span class="legend-item"><span class="badge badge-ok">{{ category_labels.comparable }}</span> 配对日历小时两侧都有读数（实报 0 也算已报）</span>
+    <span class="legend-item"><span class="badge badge-warn">{{ category_labels.missing }}</span> 日历能配对，但只有一侧提交了读数</span>
+    <span class="legend-item"><span class="badge badge-recon-cal">{{ category_labels.calendar }}</span> 配对键在另一月没有对应日历小时（如第 5 个星期几）</span>
+    <span class="legend-item muted">两侧都没报的小时不列；差额统一为 <b>后月 − 前月（Wh）</b>。</span>
+  </div>
+  {% if months %}
+  <p class="hint" style="margin-top:12px">
+    数据库中已有读数的月份（按时间升序）：
+    {% for m in months %}
+      {% if loop.index0 + 1 < months|length %}
+        <a class="month-chip" href="{{ url_for('recon.index', early=m, late=months[loop.index0 + 1]) }}">{{ m }} → {{ months[loop.index0 + 1] }}</a>
+      {% else %}
+        <a class="month-chip" href="{{ url_for('recon.index', late=m) }}">{{ m }}（作为后月）</a>
+      {% endif %}
+    {% endfor %}
+    点击卡片可预填相邻月份；也可直接用月份选择器选任意两个月份。
+  </p>
+  {% else %}
+  <div class="empty-state" style="padding:18px 10px 6px">
+    <p><b>还没有任何月份的抄表读数。</b></p>
+    <p class="hint">请先到 <a href="{{ url_for('main.index') }}#import">首页导入</a> 两个自然月的 CSV（可下载 2026-11 / 2026-12 样表体验）。</p>
+  </div>
+  {% endif %}
+  <p class="snapshot-note">
+    🔒 每张对账单在生成时冻结当时的全部已提交读数（含此前的补报与更正）；生成之后即使继续导入补报/更正，
+    已生成账单的页面与 CSV 下载仍与当时所见完全一致。生成失败不会写入新单，上一张仍可查看和下载。
+  </p>
+</section>
+
+<section class="card">
+  <h2>② 历史对账单（{{ statements|length }} 张）</h2>
+  {% if statements %}
+  <div class="table-wrap">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>前月 → 后月</th>
+          <th>生成时间（北京）</th>
+          <th class="num">表数</th>
+          <th class="num">逐小时行</th>
+          <th class="num">前月实报 Wh</th>
+          <th class="num">后月实报 Wh</th>
+          <th class="num">总差额(后−前)</th>
+          <th class="num">可比 / 缺报 / 日历 差额合计</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for s in statements %}
+        <tr>
+          <td><b>#{{ s.id }}</b></td>
+          <td class="nowrap"><b>{{ s.month_early }}</b> → <b>{{ s.month_late }}</b></td>
+          <td class="nowrap">{{ s.created_at }}</td>
+          <td class="num">{{ s.meter_count }}</td>
+          <td class="num">{{ s.row_count }}</td>
+          <td class="num">{{ s.total_early_wh|wh }}</td>
+          <td class="num">{{ s.total_late_wh|wh }}</td>
+          <td class="num {{ 'text-up' if s.total_diff_wh > 0 else ('text-down' if s.total_diff_wh < 0 else 'muted') }}">
+            <b>{{ s.total_diff_wh|swh }}</b>
+          </td>
+          <td class="num recon-cat-cell">
+            <span class="text-ok">{{ s.comparable_sum_wh|swh }}</span> /
+            <span class="text-warn">{{ s.missing_sum_wh|swh }}</span> /
+            <span class="text-cal">{{ s.calendar_sum_wh|swh }}</span>
+          </td>
+          <td class="nowrap">
+            <a class="btn btn-primary btn-sm" href="{{ url_for('recon.detail', recon_id=s.id) }}">查看</a>
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('recon.csv_download', recon_id=s.id) }}">⬇ CSV</a>
+            <a class="btn btn-ghost btn-sm" href="{{ url_for('recon.index', early=s.month_early, late=s.month_late) }}">重新生成</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="hint" style="margin-top:10px">
+    “重新生成”会按当前最新读数另存一张新对账单；旧单保持不变、仍可查看与下载。
+  </p>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-icon">🧾</div>
+    <p>还没有生成过对账单。</p>
+    <p class="hint">选择两个月份后点击“生成对账单”，结果页可查看三类差额并下载逐小时 CSV。</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
